@@ -3,7 +3,7 @@ const BASE_URL = '/api';
 export interface ApiUser {
   id: string;
   name: string;
-  api_key: string;
+  api_key?: string; // present only on POST /users (shown once); absent from GET /users
   created_at: string;
 }
 
@@ -55,7 +55,15 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
 
-  getUsers: () => request<ApiUser[]>('/users'),
+  getUsers: () => request<Omit<ApiUser, 'api_key'>[]>('/users'),
+
+  // Verify an API key by fetching the user's balance. Returns user info on success.
+  loginWithApiKey: (apiKey: string, userId: string) =>
+    request<{ wallet_id: string; balance: string; user_id: string }>(
+      `/wallet/${userId}/balance`,
+      {},
+      apiKey
+    ),
 
   deposit: (apiKey: string, userId: string, amount: number, idempotencyKey?: string) =>
     request('/wallet/deposit', {

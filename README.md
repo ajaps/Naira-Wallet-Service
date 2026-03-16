@@ -12,6 +12,8 @@ A full-stack Nigerian fintech wallet service built with Node.js (TypeScript), Po
 └─────────────────┘               └──────────────────────┘             └──────────────┘
 ```
 
+The backend is a **standalone REST API** — it can be consumed by the React frontend, Postman, a mobile app, or any HTTP client. The frontend is not coupled to the backend.
+
 ### Backend Layers
 
 - **Routes** — Input validation (Zod), auth enforcement, HTTP response formatting
@@ -25,12 +27,14 @@ users          wallets           transactions         ledger_entries
 ─────────      ───────           ────────────         ──────────────
 id (PK)        id (PK)           id (PK)              id (PK)
 name           user_id (FK)      type                 transaction_id (FK)
-api_key        created_at        idempotency_key      wallet_id (FK)
+api_key*       created_at        idempotency_key      wallet_id (FK)
 created_at                       reference_wallet_id  amount  ← signed (+/-)
                                  counter_wallet_id    created_at
                                  amount
                                  created_at
 ```
+
+\* `api_key` stores a SHA-256 hash — the plaintext is never persisted.
 
 **Key invariant**: Wallet balance = `SUM(ledger_entries.amount) WHERE wallet_id = ?`. The balance is never stored — always derived.
 
@@ -63,20 +67,36 @@ Every deposit and transfer runs inside a PostgreSQL transaction (`BEGIN`/`COMMIT
 
 ### 4. Idempotency Keys
 
-Clients may send an `Idempotency-Key` header. Before executing, the service checks whether a transaction with that key already exists. If so, it returns the original result without re-executing. This prevents duplicate submissions (e.g., network retry that reaches the server twice).
+Clients may send an `Idempotency-Key` header. Before executing, the service checks whether a transaction with that key already exists. If so, it returns the original result without re-executing. This prevents duplicate submissions (e.g., a network retry that reaches the server twice).
 
 ### 5. API Key Authentication
 
-On user creation, a 64-character random API key is generated and returned (shown once). Clients include it as `Authorization: Bearer <api_key>` on all wallet operations. This is a simplified approach appropriate for a take-home project; production would use short-lived JWTs with refresh tokens.
+On user creation, a cryptographically secure 64-character API key is generated using `crypto.randomBytes` and returned **once**. Only its SHA-256 hash is stored in the database — if the DB is compromised, the leaked hashes cannot be used directly as credentials. Clients include the plaintext key as `Authorization: Bearer <api_key>` on all protected endpoints.
 
 ### 6. Numeric Precision
 
 All monetary amounts are stored as `NUMERIC(20, 8)` in PostgreSQL, which avoids floating-point rounding errors inherent to IEEE 754 doubles. The API accepts and returns amounts as strings to preserve full precision.
 
+### 7. Duplicate Name Prevention
+
+A `UNIQUE INDEX ON users (LOWER(name))` enforces case-insensitive uniqueness at the database level. "Emeka" and "emeka" are treated as the same user.
+
+## Security
+
+| Layer | Measure |
+| --- | --- |
+| **HTTP headers** | `helmet` sets `X-Content-Type-Options`, `X-Frame-Options`, `Strict-Transport-Security`, and more on every response |
+| **Rate limiting** | Global: 200 req/15 min · Account creation: 10 req/hr · Wallet ops: 60 req/min. Enforced in production only; disabled in development and test. |
+| **API key hashing** | Keys are generated with `crypto.randomBytes(32)` and stored as `SHA-256(key)`. Plaintext is shown once and never persisted. |
+| **Payload cap** | `express.json({ limit: '10kb' })` rejects oversized request bodies |
+| **CORS** | All origins allowed in development (Postman, mobile, etc.). In production, set `ALLOWED_ORIGINS` to restrict to known frontends. |
+| **Input validation** | All request bodies validated with Zod schemas before reaching service logic |
+| **Idempotency** | `Idempotency-Key` header + DB unique constraint prevents duplicate financial operations |
+
 ## Assumptions
 
 1. **Currency**: Single-currency (NGN — Nigerian Naira). Multi-currency would require exchange rates and currency columns.
-2. **Authentication**: One API key per user, issued at creation. Production would use OAuth/JWT.
+2. **Authentication**: One API key per user, issued at creation. Production would use short-lived JWTs with refresh tokens.
 3. **Deposits**: No external payment gateway — deposits are trusted (e.g., called by a payment processor webhook).
 4. **Amounts**: Amounts are in NGN (Nigerian Naira) with up to 8 decimal places. Negative balances are not permitted.
 5. **User identity**: Users are identified by UUID. No email/password login in this version.
@@ -117,28 +137,100 @@ npm run dev        # starts on http://localhost:3000
 Navigate to [http://localhost:3000](http://localhost:3000).
 
 **Quick start flow:**
-1. Click **Create User** → enter a name → wallet is created and you're logged in
+
+1. Click **Create User** → enter a name → wallet is created and you are logged in automatically
 2. Click **Deposit** → add funds to your wallet
-3. Create a second user in another browser tab
+3. Create a second user (open another browser tab or use Postman)
 4. Click **Transfer** → send funds to the second user
 5. Click **Balance** or **History** to verify
 
+### Running tests
+
+```bash
+cd backend
+npm test
+```
+
+## Using the API directly (Postman / curl / mobile)
+
+The backend is a standalone REST API on `http://localhost:3001`. Rate limiting is disabled in development so you can test freely.
+
+**Authentication flow:**
+
+```bash
+# 1. Create a user — the response contains your API key (shown once)
+curl -X POST http://localhost:3001/users \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Emeka Okafor"}'
+
+# Response:
+# { "data": { "user": { "id": "...", "name": "Emeka Okafor", "api_key": "<plaintext-key>" } } }
+
+# 2. Use the key as a Bearer token on all subsequent requests
+curl http://localhost:3001/wallet/<user_id>/balance \
+  -H "Authorization: Bearer <plaintext-key>"
+```
+
 ### API Reference
 
-All wallet endpoints require `Authorization: Bearer <api_key>`.
+| Method | Endpoint | Auth | Description |
+| ------ | -------- | ---- | ----------- |
+| `POST` | `/users` | — | Create user + wallet |
+| `GET` | `/users` | — | List all users |
+| `POST` | `/wallet/deposit` | ✓ | Deposit funds |
+| `POST` | `/wallet/transfer` | ✓ | Transfer between users |
+| `GET` | `/wallet/:user_id/balance` | ✓ | Get current balance |
+| `GET` | `/wallet/:user_id/transactions` | ✓ | Get transaction history |
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/users` | Create user + wallet |
-| `GET` | `/users` | List all users |
-| `POST` | `/wallet/deposit` | Deposit funds |
-| `POST` | `/wallet/transfer` | Transfer between users |
-| `GET` | `/wallet/:user_id/balance` | Get current balance |
-| `GET` | `/wallet/:user_id/transactions` | Get transaction history |
+**Optional header for deposit and transfer:**
 
-**Optional header for all POST wallet endpoints:**
 ```
 Idempotency-Key: <unique-string>
+```
+
+### Request / Response examples
+
+#### POST /users
+
+```json
+// Request
+{ "name": "Emeka Okafor" }
+
+// Response 201
+{
+  "success": true,
+  "data": {
+    "user": { "id": "...", "name": "Emeka Okafor", "api_key": "<save this>" },
+    "wallet": { "id": "...", "created_at": "..." }
+  }
+}
+```
+
+#### POST /wallet/deposit
+
+```json
+// Request  (Authorization: Bearer <api_key>)
+{ "user_id": "...", "amount": 5000 }
+
+// Response 201
+{ "success": true, "data": { "id": "...", "type": "deposit", "amount": "5000.00000000", ... } }
+```
+
+#### POST /wallet/transfer
+
+```json
+// Request  (Authorization: Bearer <api_key>)
+{ "from_user_id": "...", "to_user_id": "...", "amount": 1000 }
+
+// Response 201
+{ "success": true, "data": { "id": "...", "type": "transfer", "amount": "1000.00000000", ... } }
+```
+
+#### GET /wallet/:user_id/balance
+
+```json
+// Response 200
+{ "success": true, "data": { "wallet_id": "...", "balance": "4000.00000000", "user_id": "..." } }
 ```
 
 ## Scaling to 10 Million Transactions Per Day
@@ -165,7 +257,7 @@ Idempotency-Key: <unique-string>
 ### Caching
 
 - **Redis for balance cache**: Cache computed balances with a short TTL (e.g., 1–2 seconds) or invalidate on write. Acceptable for display purposes; ledger is always the authoritative source.
-- **Rate limiting**: Use Redis to enforce per-user rate limits on transfer/deposit endpoints.
+- **Rate limiting at scale**: Use Redis-backed rate limiting (e.g., `rate-limit-redis`) to share counters across multiple API instances.
 
 ### Infrastructure
 

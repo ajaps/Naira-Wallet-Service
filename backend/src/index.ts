@@ -1,6 +1,7 @@
 import app from './app';
+import { config } from './config';
 
-const PORT = process.env.PORT ?? 3001;
+const PORT = config.port;
 
 app.listen(PORT, () => {
   console.log(`Wallet service running on http://localhost:${PORT}`);

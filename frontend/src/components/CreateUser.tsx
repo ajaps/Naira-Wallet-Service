@@ -21,7 +21,7 @@ export default function CreateUser({ onCreated }: Props) {
 
     try {
       const { user, wallet: _wallet } = await api.createUser(name.trim());
-      setCreated({ name: user.name, api_key: user.api_key });
+      setCreated({ name: user.name, api_key: user.api_key ?? '' });
       setName('');
       onCreated(user);
     } catch (err: any) {

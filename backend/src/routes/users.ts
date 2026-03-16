@@ -20,7 +20,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    const { user, wallet } = await createUser(parsed.data.name);
+    const { user, wallet, plaintextApiKey } = await createUser(parsed.data.name);
 
     res.status(201).json({
       success: true,
@@ -28,7 +28,9 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         user: {
           id: user.id,
           name: user.name,
-          api_key: user.api_key,
+          // Return the plaintext key exactly once. It is never stored in the DB;
+          // only its SHA-256 hash is persisted.
+          api_key: plaintextApiKey,
         },
         wallet: {
           id: wallet.id,
