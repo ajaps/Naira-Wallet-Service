@@ -13,7 +13,9 @@ export const config = {
   port: parseInt(process.env.PORT ?? '3001', 10),
 
   db: {
-    url: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/wallet_db',
+    // Fail loudly at startup if DATABASE_URL is not set rather than silently
+    // connecting to a default that may not exist or may be the wrong database.
+    url: process.env.DATABASE_URL ?? (() => { throw new Error('DATABASE_URL environment variable is required'); })(),
   },
 
   cors: {

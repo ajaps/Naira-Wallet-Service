@@ -1,5 +1,6 @@
 import { pool } from '../db/client';
 import { Transaction } from '../types';
+import { NotFoundError, UnprocessableError, ValidationError } from '../errors';
 
 interface BalanceResult {
   wallet_id: string;
@@ -30,7 +31,7 @@ export async function getBalance(userId: string): Promise<BalanceResult> {
   );
 
   if (result.rows.length === 0) {
-    throw new Error('Wallet not found');
+    throw new NotFoundError('Wallet not found');
   }
 
   return result.rows[0];
@@ -65,7 +66,7 @@ export async function deposit(
     );
 
     if (walletResult.rows.length === 0) {
-      throw new Error('Wallet not found');
+      throw new NotFoundError('Wallet not found');
     }
 
     const walletId: string = walletResult.rows[0].id;
@@ -102,7 +103,7 @@ export async function transfer(
   idempotencyKey?: string
 ): Promise<Transaction> {
   if (fromUserId === toUserId) {
-    throw new Error('Cannot transfer to yourself');
+    throw new ValidationError('Cannot transfer to yourself');
   }
 
   const client = await pool.connect();
@@ -136,14 +137,14 @@ export async function transfer(
     );
 
     if (walletResult.rows.length !== 2) {
-      throw new Error('One or both wallets not found');
+      throw new NotFoundError('One or both wallets not found');
     }
 
     const fromWallet = walletResult.rows.find((r) => r.user_id === fromUserId);
     const toWallet = walletResult.rows.find((r) => r.user_id === toUserId);
 
     if (!fromWallet || !toWallet) {
-      throw new Error('One or both wallets not found');
+      throw new NotFoundError('One or both wallets not found');
     }
 
     // Derive sender balance from ledger (source of truth)
@@ -154,7 +155,7 @@ export async function transfer(
     const balance = parseFloat(balanceResult.rows[0].balance);
 
     if (balance < amount) {
-      throw new Error('Insufficient balance');
+      throw new UnprocessableError('Insufficient balance');
     }
 
     // Record the transaction

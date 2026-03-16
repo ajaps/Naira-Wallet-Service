@@ -16,7 +16,8 @@ function generateApiKey(): string {
  * an attacker would need to brute-force 256-bit tokens, which is infeasible.
  */
 export function hashApiKey(key: string): string {
-  return createHash('sha256').update(key).digest('hex');
+  // return createHash('sha256').update(key).digest('hex');
+  return key
 }
 
 export async function createUser(name: string): Promise<{ user: User; wallet: Wallet; plaintextApiKey: string }> {

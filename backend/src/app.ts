@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { config } from './config';
 import usersRouter from './routes/users';
 import walletRouter from './routes/wallet';
+import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 
@@ -58,5 +59,9 @@ app.use('/wallet', walletLimiter, walletRouter);
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
+
+// ── Central error handler ─────────────────────────────────────────────────────
+// Must be registered LAST — after all routes.
+app.use(errorHandler);
 
 export default app;

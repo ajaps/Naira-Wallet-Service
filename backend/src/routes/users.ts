@@ -1,6 +1,7 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { createUser, getAllUsers } from '../services/userService';
+import { ValidationError } from '../errors';
 
 const router = Router();
 
@@ -8,14 +9,11 @@ const CreateUserSchema = z.object({
   name: z.string().min(1, 'Name is required').max(255, 'Name too long').trim(),
 });
 
-router.post('/', async (req: Request, res: Response): Promise<void> => {
+router.post('/', async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const parsed = CreateUserSchema.safeParse(req.body);
 
   if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      error: parsed.error.errors[0].message,
-    });
+    next(new ValidationError(parsed.error.errors[0].message));
     return;
   }
 
@@ -38,24 +36,17 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         },
       },
     });
-  } catch (err: any) {
-    // PostgreSQL unique violation
-    if (err.code === '23505') {
-      res.status(409).json({ success: false, error: 'A user with that name already exists' });
-      return;
-    }
-    console.error('Create user error:', err);
-    res.status(500).json({ success: false, error: 'Failed to create user' });
+  } catch (err) {
+    next(err);
   }
 });
 
-router.get('/', async (_req: Request, res: Response): Promise<void> => {
+router.get('/', async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const users = await getAllUsers();
     res.json({ success: true, data: users });
   } catch (err) {
-    console.error('Get users error:', err);
-    res.status(500).json({ success: false, error: 'Failed to fetch users' });
+    next(err);
   }
 });
 

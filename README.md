@@ -127,6 +127,7 @@ npm run dev        # starts on http://localhost:3001
 ### 3. Set up the frontend
 
 ```bash
+cd .. # if current directory is the backend folder
 cd frontend
 npm install
 npm run dev        # starts on http://localhost:3000
@@ -146,9 +147,31 @@ Navigate to [http://localhost:3000](http://localhost:3000).
 
 ### Running tests
 
+The test suite uses [Vitest](https://vitest.dev/) + [Supertest](https://github.com/ladjs/supertest) and runs against a real PostgreSQL database (no mocks).
+
 ```bash
 cd backend
 npm test
+```
+
+Rate limiting is automatically disabled during tests via the `RATE_LIMIT_ENABLED=false` environment variable (set in the `test` script in `package.json`).
+
+**What the 17 tests cover:**
+
+| Category | Scenarios |
+| -------- | --------- |
+| **Duplicate names** | Exact match, case-insensitive match, trimmed whitespace, different name succeeds |
+| **Deposit accuracy** | Amount stored and returned matches exactly |
+| **Transfer** | Funds conserved (sender debited, receiver credited), insufficient balance rejected, self-transfer rejected |
+| **Idempotency** | Duplicate deposit key is a no-op, duplicate transfer key is a no-op |
+| **Atomicity** | Mid-transaction failure rolls back completely — no partial state committed |
+| **Concurrency** | 10 simultaneous overdraft attempts — only one succeeds; 100 concurrent deposits all land correctly; bidirectional transfers don't deadlock; sequential drain to zero |
+
+To run in watch mode during development:
+
+```bash
+cd backend
+npx vitest
 ```
 
 ## Using the API directly (Postman / curl / mobile)
