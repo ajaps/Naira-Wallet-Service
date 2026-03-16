@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 
-// Load .env before reading any env vars. Safe to call multiple times.
+// Load .env before reading any env vars.
 dotenv.config();
 
 /**

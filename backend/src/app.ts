@@ -9,21 +9,18 @@ import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 
-// ── Security headers ──────────────────────────────────────────────────────────
+// ── Security headers 
 app.use(helmet());
 
-// ── CORS ──────────────────────────────────────────────────────────────────────
-// null = all origins allowed (development / direct API usage via Postman etc.)
-// string[] = restrict to listed origins (production)
+// ── CORS 
 app.use(cors({
   origin: config.cors.allowedOrigins ?? true,
 }));
 
-// ── Body parsing ──────────────────────────────────────────────────────────────
+// ── Body parsing 
 app.use(express.json({ limit: '10kb' }));
 
-// ── Rate limiting ─────────────────────────────────────────────────────────────
-// Controlled via RATE_LIMIT_ENABLED env var — no NODE_ENV checks in app code.
+// ── Rate limiting
 const skip = () => !config.rateLimit.enabled;
 
 const globalLimiter = rateLimit({
@@ -52,7 +49,7 @@ const walletLimiter = rateLimit({
 
 app.use(globalLimiter);
 
-// ── Routes ────────────────────────────────────────────────────────────────────
+// ── Routes
 app.use('/users', createUserLimiter, usersRouter);
 app.use('/wallet', walletLimiter, walletRouter);
 
@@ -60,7 +57,7 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
-// ── Central error handler ─────────────────────────────────────────────────────
+// ── Central error handler
 // Must be registered LAST — after all routes.
 app.use(errorHandler);
 

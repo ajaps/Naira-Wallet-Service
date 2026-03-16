@@ -69,15 +69,11 @@ Every deposit and transfer runs inside a PostgreSQL transaction (`BEGIN`/`COMMIT
 
 Clients may send an `Idempotency-Key` header. Before executing, the service checks whether a transaction with that key already exists. If so, it returns the original result without re-executing. This prevents duplicate submissions (e.g., a network retry that reaches the server twice).
 
-### 5. API Key Authentication
-
-On user creation, a cryptographically secure 64-character API key is generated using `crypto.randomBytes` and returned **once**. Only its SHA-256 hash is stored in the database — if the DB is compromised, the leaked hashes cannot be used directly as credentials. Clients include the plaintext key as `Authorization: Bearer <api_key>` on all protected endpoints.
-
-### 6. Numeric Precision
+### 5. Numeric Precision
 
 All monetary amounts are stored as `NUMERIC(20, 8)` in PostgreSQL, which avoids floating-point rounding errors inherent to IEEE 754 doubles. The API accepts and returns amounts as strings to preserve full precision.
 
-### 7. Duplicate Name Prevention
+### 6. Duplicate Name Prevention
 
 A `UNIQUE INDEX ON users (LOWER(name))` enforces case-insensitive uniqueness at the database level. "Emeka" and "emeka" are treated as the same user.
 
@@ -87,11 +83,21 @@ A `UNIQUE INDEX ON users (LOWER(name))` enforces case-insensitive uniqueness at 
 | --- | --- |
 | **HTTP headers** | `helmet` sets `X-Content-Type-Options`, `X-Frame-Options`, `Strict-Transport-Security`, and more on every response |
 | **Rate limiting** | Global: 200 req/15 min · Account creation: 10 req/hr · Wallet ops: 60 req/min. Enforced in production only; disabled in development and test. |
-| **API key hashing** | Keys are generated with `crypto.randomBytes(32)` and stored as `SHA-256(key)`. Plaintext is shown once and never persisted. |
+| **API key hashing** | ⚠️ Keys are currently stored in plaintext for development simplicity — see [Before Deploying to Production](#before-deploying-to-production). |
 | **Payload cap** | `express.json({ limit: '10kb' })` rejects oversized request bodies |
 | **CORS** | All origins allowed in development (Postman, mobile, etc.). In production, set `ALLOWED_ORIGINS` to restrict to known frontends. |
 | **Input validation** | All request bodies validated with Zod schemas before reaching service logic |
 | **Idempotency** | `Idempotency-Key` header + DB unique constraint prevents duplicate financial operations |
+
+## Before Deploying to Production
+
+The following shortcuts were made intentionally for development simplicity. Each should be addressed before a production release:
+
+- **Hash API keys** — keys are currently stored in plaintext. Before deploying, store `SHA-256(key)` instead and compare using `crypto.timingSafeEqual`. A plaintext DB leak would expose all credentials directly.
+- **Set `ALLOWED_ORIGINS`** — CORS currently allows all origins. Set the `ALLOWED_ORIGINS` env var to your frontend's domain.
+- **Enable rate limiting** — set `RATE_LIMIT_ENABLED=true` (or remove the env var; it defaults to enabled). Back it with Redis (`rate-limit-redis`) so limits are shared across multiple API instances.
+- **Use short-lived JWTs** — the current single API key per user has no expiry and cannot be rotated without deleting the user. Replace with JWT access tokens + refresh tokens.
+- **Add HTTPS** — terminate TLS at the load balancer or reverse proxy. `helmet`'s `Strict-Transport-Security` header only has effect over HTTPS.
 
 ## Assumptions
 
@@ -108,10 +114,24 @@ A `UNIQUE INDEX ON users (LOWER(name))` enforces case-insensitive uniqueness at 
 - Node.js 18+
 - Docker and Docker Compose (for PostgreSQL)
 
-### 1. Start PostgreSQL
+### 1. Start PostgreSQL(with or without docker)
 
+With Docker
 ```bash
 docker-compose up -d
+
+Or
+
+docker compose up -d
+```
+
+Without Docker(replace username in DATABASE_URL env with your os username)
+```bash
+ brew services start postgresql
+
+ Or
+
+ net start postgresql-x64-15
 ```
 
 ### 2. Set up the backend
