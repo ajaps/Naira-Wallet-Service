@@ -29,7 +29,6 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
           id: user.id,
           name: user.name,
           api_key: user.api_key,
-          created_at: user.created_at,
         },
         wallet: {
           id: wallet.id,
@@ -37,7 +36,12 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         },
       },
     });
-  } catch (err) {
+  } catch (err: any) {
+    // PostgreSQL unique violation
+    if (err.code === '23505') {
+      res.status(409).json({ success: false, error: 'A user with that name already exists' });
+      return;
+    }
     console.error('Create user error:', err);
     res.status(500).json({ success: false, error: 'Failed to create user' });
   }
