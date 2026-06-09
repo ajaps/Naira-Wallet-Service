@@ -96,8 +96,11 @@ router.get('/:user_id/transactions', authenticate, async (req: AuthRequest, res:
     return;
   }
 
+  const limit = Math.min(parseInt((req.query.limit as string) ?? '50', 10) || 50, 100);
+  const before = req.query.before as string | undefined;
+
   try {
-    const transactions = await getTransactions(user_id);
+    const transactions = await getTransactions(user_id, limit, before);
     res.json({ success: true, data: transactions });
   } catch (err) {
     next(err);

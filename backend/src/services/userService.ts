@@ -1,13 +1,13 @@
-import { randomBytes } from 'crypto';
+import { randomBytes, createHash } from 'crypto';
 import { pool } from '../db/client';
 import { User, Wallet } from '../types';
 
-/**
- * Generate a cryptographically secure random API key (64 hex chars = 256 bits of entropy).
- * randomBytes is suitable for secret generation; Math.random() is not.
- */
 function generateApiKey(): string {
   return randomBytes(32).toString('hex');
+}
+
+export function hashApiKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex');
 }
 
 export async function createUser(name: string): Promise<{ user: User; wallet: Wallet; plaintextApiKey: string }> {
@@ -17,10 +17,11 @@ export async function createUser(name: string): Promise<{ user: User; wallet: Wa
     await client.query('BEGIN');
 
     const plaintextApiKey = generateApiKey();
+    const hashedApiKey = hashApiKey(plaintextApiKey);
 
     const userResult = await client.query<User>(
       'INSERT INTO users (name, api_key) VALUES ($1, $2) RETURNING *',
-      [name, plaintextApiKey]
+      [name, hashedApiKey]
     );
     const user = userResult.rows[0];
 

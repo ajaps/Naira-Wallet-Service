@@ -3,12 +3,18 @@ import path from 'path';
 import { pool } from './client';
 
 async function migrate(): Promise<void> {
-  const sql = fs.readFileSync(
-    path.join(__dirname, '../../migrations/001_init.sql'),
-    'utf8'
-  );
-  await pool.query(sql);
-  console.log('Migration completed successfully.');
+  const migrationsDir = path.join(__dirname, '../../migrations');
+  const files = fs.readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+
+  for (const file of files) {
+    const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+    await pool.query(sql);
+    console.log(`Applied: ${file}`);
+  }
+
+  console.log('All migrations completed.');
   await pool.end();
 }
 

@@ -20,9 +20,14 @@ export function errorHandler(
     return;
   }
 
-  // PostgreSQL unique violation — e.g. duplicate name or idempotency key race
+  // PostgreSQL unique violation (e.g. duplicate user name).
+  // Idempotency conflicts are resolved in the service layer and never reach here.
   if (typeof err === 'object' && err !== null && (err as any).code === '23505') {
-    res.status(409).json({ success: false, error: 'A user with that name already exists' });
+    const detail: string = (err as any).detail ?? '';
+    const message = detail.includes('name')
+      ? 'A user with that name already exists'
+      : 'A resource with that value already exists';
+    res.status(409).json({ success: false, error: message });
     return;
   }
 
